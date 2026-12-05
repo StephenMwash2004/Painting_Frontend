@@ -10,9 +10,6 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const TARGET_API_URL = (
   process.env.VITE_API_URL ||
-  process.env.API_VITE_URL ||
-  process.env.VITE_API_BASE_URL ||
-  process.env.API_URL ||
   'https://painting-management-system-3.onrender.com'
 ).replace(/\/$/, '');
 

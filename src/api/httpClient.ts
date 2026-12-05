@@ -1,5 +1,5 @@
 import type { User } from '../types/painting';
-import { PROXY_BASE_PATH } from './routes';
+import { API_BASE_URL, PROXY_BASE_PATH } from './routes';
 
 const TOKEN_KEY = 'coatcraft_jwt_token';
 const USER_KEY = 'coatcraft_auth_user';
@@ -59,8 +59,19 @@ export class ApiError extends Error {
   }
 }
 
+function resolveRequestBase(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app')) {
+      return PROXY_BASE_PATH;
+    }
+  }
+  return API_BASE_URL;
+}
+
 /**
- * Executes an HTTP request against the NestJS backend via the same-origin /backend proxy.
+ * Executes an HTTP request against the NestJS backend.
+ * Uses the same-origin /backend proxy in local/preview environments and VITE_API_URL on Vercel.
  */
 export async function apiRequest<TResponse, TBody = unknown>(
   route: string,
@@ -75,7 +86,7 @@ export async function apiRequest<TResponse, TBody = unknown>(
 
   let response: Response;
   try {
-    response = await fetch(`${PROXY_BASE_PATH}${route}`, {
+    response = await fetch(`${resolveRequestBase()}${route}`, {
       method: options.method || 'GET',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
