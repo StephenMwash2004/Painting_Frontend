@@ -5,6 +5,7 @@
 
 export const API_BASE_URL: string = (
   (import.meta.env.VITE_API_URL as string | undefined) ||
+  (import.meta.env.API_VITE_URL as string | undefined) ||
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
   'https://painting-management-system-3.onrender.com'
 ).replace(/\/$/, '');
