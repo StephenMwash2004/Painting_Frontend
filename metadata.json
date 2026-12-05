@@ -1,0 +1,6 @@
+{
+  "name": "CoatCraft",
+  "description": "End-to-end painting service operations platform with customer job requests, site assessments, itemized quotations, painter assignments, progress tracking, payments, and reviews.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
