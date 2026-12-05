@@ -1,5 +1,6 @@
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Search, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { usersApi } from '../api';
 import type { CustomerProfile, PaintingJob, User } from '../types/painting';
 import { JobStatusText, PaymentStatusText, formatDate, formatKsh } from './StatusText';
 
@@ -379,21 +380,188 @@ export function PaintersAndCustomersView({
   painters,
   customers,
   jobs,
+  onPainterRegistered,
 }: {
   painters: User[];
   customers: CustomerProfile[];
   jobs: PaintingJob[];
+  onPainterRegistered?: () => Promise<void> | void;
 }) {
+  const [showForm, setShowForm] = useState(false);
+  const [pName, setPName] = useState('');
+  const [pEmail, setPEmail] = useState('');
+  const [pPassword, setPPassword] = useState('');
+  const [pPhone, setPPhone] = useState('');
+  const [pSpec, setPSpec] = useState('Interior & Exterior');
+  const [pExp, setPExp] = useState(2);
+  const [saving, setSaving] = useState(false);
+  const [formMsg, setFormMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  async function handleRegisterPainter(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setFormMsg(null);
+    try {
+      await usersApi.registerPainter({
+        name: pName,
+        email: pEmail,
+        password: pPassword,
+        phone: pPhone,
+        specialization: pSpec,
+        experienceYears: Number(pExp) || 1,
+      });
+      setFormMsg({ type: 'ok', text: `Painter ${pName.trim()} registered.` });
+      setPName('');
+      setPEmail('');
+      setPPassword('');
+      setPPhone('');
+      setPSpec('Interior & Exterior');
+      setPExp(2);
+      setShowForm(false);
+      await onPainterRegistered?.();
+    } catch (err) {
+      setFormMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to register painter.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900">
-          Painters & Registered Customers
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Workforce availability for job dispatch alongside registered customer accounts.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-slate-900">
+            Painters & Registered Customers
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Workforce availability for job dispatch alongside registered customer accounts.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setShowForm((prev) => !prev);
+            setFormMsg(null);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{showForm ? 'Close Form' : 'Register Painter'}</span>
+        </button>
       </div>
+
+      {formMsg && (
+        <div
+          role="status"
+          className={`p-3 rounded-lg border text-xs font-medium ${
+            formMsg.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          {formMsg.text}
+        </div>
+      )}
+
+      {showForm && (
+        <form
+          onSubmit={handleRegisterPainter}
+          className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+        >
+          <h2 className="font-display text-base font-semibold text-slate-900">
+            Register New Painter
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
+              <input
+                type="text"
+                required
+                value={pName}
+                onChange={(e) => setPName(e.target.value)}
+                placeholder="Painter full name"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
+              <input
+                type="email"
+                required
+                value={pEmail}
+                onChange={(e) => setPEmail(e.target.value)}
+                placeholder="painter@example.com"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={pPassword}
+                onChange={(e) => setPPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Phone Number</label>
+              <input
+                type="tel"
+                required
+                value={pPhone}
+                onChange={(e) => setPPhone(e.target.value)}
+                placeholder="0712345678"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Specialization</label>
+              <input
+                type="text"
+                required
+                value={pSpec}
+                onChange={(e) => setPSpec(e.target.value)}
+                placeholder="Interior & Exterior"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Years Experience</label>
+              <input
+                type="number"
+                min={0}
+                max={60}
+                required
+                value={pExp}
+                onChange={(e) => setPExp(Number(e.target.value))}
+                className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg cursor-pointer"
+            >
+              {saving ? 'Registering...' : 'Register Painter'}
+            </button>
+          </div>
+        </form>
+      )}
 
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200">

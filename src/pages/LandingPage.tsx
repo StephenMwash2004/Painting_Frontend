@@ -152,13 +152,20 @@ export function LandingPage() {
                   Review incoming requests, record or review site assessments, generate itemized material and labour quotations, assign available painters, inspect payments, and verify job completion.
                 </p>
               </div>
-              <div className="mt-6 pt-4 border-t border-slate-200">
+              <div className="mt-6 pt-4 border-t border-slate-200 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => navigate('/admin/login')}
                   className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                 >
                   Open Admin Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/register')}
+                  className="px-3 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                >
+                  Register
                 </button>
               </div>
             </div>
@@ -173,7 +180,7 @@ export function LandingPage() {
                   View only your assigned jobs, log site wall measurements, advance job status from Assigned to Completed, and upload Before, Progress, and After site photos without financial clutter.
                 </p>
               </div>
-              <div className="mt-6 pt-4 border-t border-slate-200">
+              <div className="mt-6 pt-4 border-t border-slate-200 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => navigate('/painter/login')}

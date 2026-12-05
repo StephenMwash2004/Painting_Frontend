@@ -73,9 +73,17 @@ export default function App() {
 
   // Unauthenticated access to any portal route -> show that portal's dedicated login/register page
   if (!user) {
-    const initialMode = pathname === '/client/register' ? 'register' : 'login';
+    if (pathname === '/painter/register') {
+      navigate('/painter/login', true);
+      return null;
+    }
+    const initialMode =
+      pathname === '/client/register' || pathname === '/admin/register'
+        ? 'register'
+        : 'login';
     return (
       <PortalLoginPage
+        key={`${requiredRole}-${initialMode}`}
         portalRole={requiredRole}
         initialMode={initialMode}
         onAuthenticated={(loggedInUser) => {
@@ -130,7 +138,9 @@ export default function App() {
     pathname === '/client/login' ||
     pathname === '/client/register' ||
     pathname === '/admin/login' ||
-    pathname === '/painter/login'
+    pathname === '/admin/register' ||
+    pathname === '/painter/login' ||
+    pathname === '/painter/register'
   ) {
     navigate(ROLE_HOME[user.role], true);
     return null;

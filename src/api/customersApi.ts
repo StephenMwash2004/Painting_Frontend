@@ -4,6 +4,7 @@ import { API_ROUTES } from './routes';
 
 interface RawCustomerRecord {
   id?: string | number;
+  customerId?: string | number;
   customerID?: string | number;
   userId?: string | number;
   name?: string;
@@ -24,7 +25,7 @@ interface RawCustomerRecord {
 }
 
 function normalizeCustomer(raw: RawCustomerRecord): CustomerProfile {
-  const id = raw.id ?? raw.customerID ?? raw.userId ?? '';
+  const id = raw.customerId ?? raw.customerID ?? raw.id ?? raw.userId ?? '';
   const userId = raw.userId ?? raw.user?.id ?? id;
   return {
     id: String(id),
@@ -51,5 +52,18 @@ export const customersApi = {
     );
     const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
     return list.map(normalizeCustomer);
+  },
+
+  async createProfile(dto: {
+    fullName: string;
+    phone: string;
+    address: string;
+    userId: string | number;
+  }): Promise<CustomerProfile> {
+    const res = await apiRequest<RawCustomerRecord, typeof dto>(API_ROUTES.customers.create, {
+      method: 'POST',
+      body: dto,
+    });
+    return normalizeCustomer(res);
   },
 };

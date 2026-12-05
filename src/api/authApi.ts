@@ -94,16 +94,20 @@ function normalizeAuthResponse(
 }
 
 export const authApi = {
-  async register(dto: RegisterDto): Promise<AuthResponse> {
+  async register(dto: RegisterDto, role: UserRole = 'CUSTOMER'): Promise<AuthResponse> {
+    const targetRole: UserRole = dto.role || role || 'CUSTOMER';
+    const trimmedPhone = dto.phone?.trim() || '';
+    const trimmedLocation = dto.location?.trim() || '';
+
     const raw = await apiRequest<RawAuthPayload, SignupRequestBody>(API_ROUTES.auth.register, {
       method: 'POST',
       body: {
         name: dto.name.trim(),
         email: dto.email.trim(),
         password: dto.password,
-        role: 'CUSTOMER',
-        phone: dto.phone.trim(),
-        location: dto.location.trim(),
+        role: targetRole,
+        ...(trimmedPhone ? { phone: trimmedPhone } : {}),
+        ...(trimmedLocation ? { location: trimmedLocation } : {}),
       },
     });
 
@@ -112,38 +116,60 @@ export const authApi = {
       ? normalizeAuthResponse(raw, {
           name: dto.name.trim(),
           email: dto.email.trim(),
-          phone: dto.phone.trim(),
-          location: dto.location.trim(),
-          role: 'CUSTOMER',
+          phone: trimmedPhone,
+          location: trimmedLocation,
+          role: targetRole,
         })
       : await authApi.login(
           {
             name: dto.name.trim(),
             email: dto.email.trim(),
             password: dto.password,
-            role: 'CUSTOMER',
+            role: targetRole,
           },
-          'CUSTOMER',
+          targetRole,
         );
 
     setStoredToken(normalized.accessToken);
     setStoredUser(normalized.user);
 
-    // Ensure customer profile exists in /customers if signup did not auto-create it
-    try {
-      await apiRequest(API_ROUTES.customers.create, {
-        method: 'POST',
-        body: {
-          fullName: dto.name.trim(),
-          phone: dto.phone.trim(),
-          address: dto.location.trim(),
-          userId: Number.isNaN(Number(normalized.user.id))
-            ? normalized.user.id
-            : Number(normalized.user.id),
-        },
-      });
-    } catch {
-      // Ignore if backend already created customer profile during signup
+    // Ensure customer profile exists in /customers for CUSTOMER registrations
+    if (targetRole === 'CUSTOMER') {
+      try {
+        await apiRequest(API_ROUTES.customers.create, {
+          method: 'POST',
+          body: {
+            fullName: dto.name.trim(),
+            phone: trimmedPhone || '0700000000',
+            address: trimmedLocation || 'Nairobi',
+            userId: Number.isNaN(Number(normalized.user.id))
+              ? normalized.user.id
+              : Number(normalized.user.id),
+          },
+        });
+      } catch {
+        // Ignore if backend already created customer profile during signup
+      }
+    }
+
+    // Ensure painter profile exists in /painters for PAINTER registrations
+    if (targetRole === 'PAINTER') {
+      try {
+        await apiRequest(API_ROUTES.users.painters, {
+          method: 'POST',
+          body: {
+            fullName: dto.name.trim(),
+            phone: trimmedPhone || '0700000000',
+            specialization: dto.specialty?.trim() || 'Interior & Exterior',
+            experienceYears: Number(dto.experienceYears ?? 1) || 1,
+            userId: Number.isNaN(Number(normalized.user.id))
+              ? normalized.user.id
+              : Number(normalized.user.id),
+          },
+        });
+      } catch {
+        // Ignore if backend already created painter profile or restricts self-creation
+      }
     }
 
     return normalized;

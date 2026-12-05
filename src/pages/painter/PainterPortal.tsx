@@ -36,7 +36,13 @@ export function PainterPortal({ user, pathname, onLogout }: PainterPortalProps) 
       const list = await paintingJobsApi.list();
       setJobs(list);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to load assigned jobs.');
+      if (err instanceof Error && 'status' in err && (err as { status: number }).status === 403) {
+        setLoadError(
+          'Your backend currently restricts GET /jobs from PAINTER accounts (403 Forbidden). Allow PAINTER role on GET /jobs (or expose assigned jobs) in NestJS to view assignments.',
+        );
+      } else {
+        setLoadError(err instanceof Error ? err.message : 'Unable to load assigned jobs.');
+      }
     } finally {
       setLoading(false);
     }

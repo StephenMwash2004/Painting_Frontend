@@ -27,7 +27,7 @@ export type PhotoStage = 'REQUEST' | 'BEFORE' | 'PROGRESS' | 'AFTER';
 
 export type PaymentStage = 'DEPOSIT' | 'BALANCE' | 'FULL';
 
-export type PaymentMethod = 'M-Pesa' | 'Bank Transfer' | 'Card' | 'Cash';
+export type PaymentMethod = 'MPESA' | 'PAYPAL' | 'BANK';
 
 export type PaymentStatus = 'UNPAID' | 'DEPOSIT_PAID' | 'FULLY_PAID';
 
@@ -175,10 +175,13 @@ export interface PaintingJob {
 // NestJS Request DTOs
 export interface RegisterDto {
   name: string;
-  phone: string;
+  phone?: string;
   email: string;
-  location: string;
+  location?: string;
   password: string;
+  role?: UserRole;
+  specialty?: string;
+  experienceYears?: number;
 }
 
 export interface LoginDto {
@@ -200,6 +203,9 @@ export interface CreatePaintingJobDto {
   roomsOrWalls: number;
   preferredColors: string[];
   desiredStartDate: string;
+  desiredEndDate?: string;
+  estimatedCost?: number;
+  customerId?: string | number;
   description: string;
   initialPhotos?: Array<{ url: string; caption: string }>;
 }
@@ -258,6 +264,9 @@ export interface RecordPaymentDto {
   stage: PaymentStage;
   method: PaymentMethod;
   referenceCode?: string;
+  customerId?: string | number;
+  quotationId?: string | number;
+  paymentStatus?: 'PENDING' | 'PAID' | 'FAILED';
 }
 
 export interface CreateReviewDto {

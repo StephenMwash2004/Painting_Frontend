@@ -18,7 +18,39 @@ import { PortalShell, type PortalNavItem } from '../../components/PortalShell';
 import { SafeImage } from '../../components/SafeImage';
 import { JobStatusText, PaymentStatusText, formatDate, formatKsh } from '../../components/StatusText';
 import { navigate } from '../../router';
-import type { PaintingJob, PaymentMethod, PaymentStage, User } from '../../types/painting';
+import type {
+  PaintingJob,
+  PaymentMethod,
+  PaymentRecord,
+  PaymentStage,
+  User,
+} from '../../types/painting';
+
+const PAYMENT_METHODS: Array<{
+  id: PaymentMethod;
+  label: string;
+  hint: string;
+  refPlaceholder: string;
+}> = [
+  {
+    id: 'MPESA',
+    label: 'M-Pesa',
+    hint: 'Paybill / STK mobile money',
+    refPlaceholder: 'M-Pesa code or phone (e.g. 0712...)',
+  },
+  {
+    id: 'PAYPAL',
+    label: 'PayPal',
+    hint: 'Online PayPal checkout',
+    refPlaceholder: 'PayPal email or Transaction ID',
+  },
+  {
+    id: 'BANK',
+    label: 'Bank',
+    hint: 'Direct bank / EFT transfer',
+    refPlaceholder: 'Bank transfer / EFT reference',
+  },
+];
 
 interface ClientPortalProps {
   user: User;
@@ -35,6 +67,7 @@ const CLIENT_NAV: PortalNavItem[] = [
 
 export function ClientPortal({ user, pathname, onLogout }: ClientPortalProps) {
   const [jobs, setJobs] = useState<PaintingJob[]>([]);
+  const [standalonePayments, setStandalonePayments] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,14 +75,28 @@ export function ClientPortal({ user, pathname, onLogout }: ClientPortalProps) {
   const loadClientJobs = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    try {
-      const list = await paintingJobsApi.list();
-      setJobs(list);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to load your painting jobs.');
-    } finally {
-      setLoading(false);
+    const [jobsRes, paymentsRes] = await Promise.allSettled([
+      paintingJobsApi.list(),
+      paymentsApi.list(),
+    ]);
+
+    if (paymentsRes.status === 'fulfilled') {
+      setStandalonePayments(paymentsRes.value);
     }
+
+    if (jobsRes.status === 'fulfilled') {
+      setJobs(jobsRes.value);
+    } else {
+      const err = jobsRes.reason;
+      if (err instanceof Error && 'status' in err && (err as { status: number }).status === 403) {
+        setLoadError(
+          'Your backend currently restricts GET /jobs from CUSTOMER accounts (403 Forbidden). Allow CUSTOMER role on GET /jobs in NestJS to view your job list.',
+        );
+      } else {
+        setLoadError(err instanceof Error ? err.message : 'Unable to load your painting jobs.');
+      }
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -163,6 +210,7 @@ export function ClientPortal({ user, pathname, onLogout }: ClientPortalProps) {
       ) : activeNavId === 'request' ? (
         <PaintingRequestForm
           defaultLocation={user.location}
+          customerId={user.id}
           onCreated={async (created) => {
             await loadClientJobs();
             navigate(`/client/jobs/${created.id}`);
@@ -170,7 +218,12 @@ export function ClientPortal({ user, pathname, onLogout }: ClientPortalProps) {
           onCancel={() => navigate('/client')}
         />
       ) : activeNavId === 'payments' ? (
-        <ClientPaymentsView jobs={jobs} />
+        <ClientPaymentsView
+          user={user}
+          jobs={jobs}
+          standalonePayments={standalonePayments}
+          onPaymentRecorded={loadClientJobs}
+        />
       ) : activeNavId === 'jobs' ? (
         <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -378,7 +431,7 @@ function ClientJobDetailView({
   const [payAmount, setPayAmount] = useState(
     totalPaid === 0 ? Math.round(totalQuoted * 0.5) : remainingBalance,
   );
-  const [payMethod, setPayMethod] = useState<PaymentMethod>('M-Pesa');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('MPESA');
   const [payRef, setPayRef] = useState('');
 
   const [rating, setRating] = useState(5);
@@ -805,6 +858,33 @@ function ClientJobDetailView({
                 <div className="text-xs font-semibold text-slate-800">
                   Make {totalPaid === 0 ? 'Deposit' : 'Balance'} Payment
                 </div>
+
+                <div>
+                  <div className="text-[11px] font-medium text-slate-600 mb-1.5">
+                    Select Payment Method
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {PAYMENT_METHODS.map((pm) => {
+                      const active = payMethod === pm.id;
+                      return (
+                        <button
+                          key={pm.id}
+                          type="button"
+                          onClick={() => setPayMethod(pm.id)}
+                          className={`px-2.5 py-2 text-left rounded-lg border transition-colors cursor-pointer ${
+                            active
+                              ? 'border-blue-700 bg-blue-50 text-blue-900'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{pm.label}</div>
+                          <div className="text-[10px] text-slate-500 truncate">{pm.hint}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <select
                     value={payStage}
@@ -821,19 +901,6 @@ function ClientJobDetailView({
                     <option value="BALANCE">Balance</option>
                     <option value="FULL">Full Amount</option>
                   </select>
-                  <select
-                    value={payMethod}
-                    onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
-                    aria-label="Payment method"
-                    className="px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="M-Pesa">M-Pesa</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Card">Card</option>
-                    <option value="Cash">Cash</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
                   <input
                     type="number"
                     min={100}
@@ -843,14 +910,17 @@ function ClientJobDetailView({
                     aria-label="Amount in Ksh"
                     className="px-2.5 py-2 text-xs font-mono tabular-nums border border-slate-300 rounded-lg"
                   />
-                  <input
-                    type="text"
-                    value={payRef}
-                    onChange={(e) => setPayRef(e.target.value)}
-                    placeholder="Reference (optional)"
-                    className="px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-lg"
-                  />
                 </div>
+                <input
+                  type="text"
+                  value={payRef}
+                  onChange={(e) => setPayRef(e.target.value)}
+                  placeholder={
+                    PAYMENT_METHODS.find((m) => m.id === payMethod)?.refPlaceholder ||
+                    'Reference (optional)'
+                  }
+                  className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                />
                 <button
                   type="button"
                   disabled={busy || payAmount <= 0}
@@ -860,18 +930,20 @@ function ClientJobDetailView({
                         paymentsApi
                           .record({
                             jobId: job.id,
+                            quotationId: job.quotation?.id,
                             amount: payAmount,
                             stage: payStage,
                             method: payMethod,
                             referenceCode: payRef,
                           })
                           .then(() => undefined),
-                      'Payment recorded.',
+                      `Payment via ${payMethod} recorded.`,
                     )
                   }
                   className="w-full py-2 px-4 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
                 >
-                  Pay {formatKsh(payAmount)}
+                  Pay {formatKsh(payAmount)} via{' '}
+                  {PAYMENT_METHODS.find((m) => m.id === payMethod)?.label}
                 </button>
               </div>
             )}
@@ -905,8 +977,27 @@ function ClientJobDetailView({
   );
 }
 
-function ClientPaymentsView({ jobs }: { jobs: PaintingJob[] }) {
-  const rows = jobs.flatMap((job) =>
+function ClientPaymentsView({
+  user,
+  jobs,
+  standalonePayments,
+  onPaymentRecorded,
+}: {
+  user: User;
+  jobs: PaintingJob[];
+  standalonePayments: PaymentRecord[];
+  onPaymentRecorded: () => Promise<void>;
+}) {
+  const [selectedJobId, setSelectedJobId] = useState(jobs[0]?.id || '1');
+  const [quotationId, setQuotationId] = useState(jobs[0]?.quotation?.id || '1');
+  const [stage, setStage] = useState<PaymentStage>('DEPOSIT');
+  const [method, setMethod] = useState<PaymentMethod>('MPESA');
+  const [amount, setAmount] = useState(0);
+  const [referenceCode, setReferenceCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const jobPaymentRows = jobs.flatMap((job) =>
     job.payments.map((p) => ({
       ...p,
       jobCode: job.jobCode,
@@ -914,14 +1005,202 @@ function ClientPaymentsView({ jobs }: { jobs: PaintingJob[] }) {
     })),
   );
 
+  const rows =
+    standalonePayments.length > 0
+      ? standalonePayments.map((p) => ({
+          ...p,
+          jobCode: jobs.find((j) => j.id === p.jobId)?.jobCode || `JOB-${p.jobId || '001'}`,
+        }))
+      : jobPaymentRows;
+
+  const activeMethodInfo = PAYMENT_METHODS.find((m) => m.id === method) || PAYMENT_METHODS[0];
+
+  async function handleSubmitPayment(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await paymentsApi.record({
+        jobId: selectedJobId,
+        quotationId,
+        customerId: user.id,
+        amount,
+        stage,
+        method,
+        referenceCode,
+      });
+      setFeedback({ type: 'ok', text: `Payment recorded via ${activeMethodInfo.label}.` });
+      setReferenceCode('');
+      await onPaymentRecorded();
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to process payment.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-slate-900">My Payments</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Your deposit and balance payment receipts.
+          Choose M-Pesa, PayPal, or Bank Transfer to submit a payment and view receipts.
         </p>
       </div>
+
+      {/* Make Payment Panel with PAYPAL, BANK, and MPESA */}
+      <form
+        onSubmit={handleSubmitPayment}
+        className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+      >
+        <div>
+          <h2 className="font-display text-base font-semibold text-slate-900">Make a Payment</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Select your preferred payment channel: M-Pesa, PayPal, or Bank Transfer.
+          </p>
+        </div>
+
+        {feedback && (
+          <div
+            role="status"
+            className={`p-3 rounded-lg border text-xs font-medium ${
+              feedback.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {feedback.text}
+          </div>
+        )}
+
+        <div>
+          <span className="block text-xs font-semibold text-slate-700 mb-2">Payment Method</span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {PAYMENT_METHODS.map((pm) => {
+              const active = method === pm.id;
+              return (
+                <button
+                  key={pm.id}
+                  type="button"
+                  onClick={() => setMethod(pm.id)}
+                  className={`p-3.5 text-left rounded-xl border transition-colors cursor-pointer ${
+                    active
+                      ? 'border-blue-700 bg-blue-50/70 text-blue-950'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="text-sm font-semibold">{pm.label}</div>
+                  <div className="mt-0.5 text-xs text-slate-500">{pm.hint}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div>
+            <label htmlFor="pay-job" className="block text-xs font-medium text-slate-700 mb-1">
+              Painting Job
+            </label>
+            {jobs.length > 0 ? (
+              <select
+                id="pay-job"
+                value={selectedJobId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedJobId(nextId);
+                  const matched = jobs.find((j) => j.id === nextId);
+                  if (matched?.quotation?.id) setQuotationId(matched.quotation.id);
+                }}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+              >
+                {jobs.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.jobCode} · {j.propertyType}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id="pay-job"
+                type="number"
+                min={1}
+                required
+                value={selectedJobId}
+                onChange={(e) => setSelectedJobId(e.target.value)}
+                placeholder="Job ID"
+                className="w-full px-3 py-2 text-xs font-mono tabular-nums border border-slate-300 rounded-lg"
+              />
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="pay-quote" className="block text-xs font-medium text-slate-700 mb-1">
+              Quotation ID
+            </label>
+            <input
+              id="pay-quote"
+              type="number"
+              min={1}
+              required
+              value={quotationId}
+              onChange={(e) => setQuotationId(e.target.value)}
+              className="w-full px-3 py-2 text-xs font-mono tabular-nums border border-slate-300 rounded-lg"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="pay-stage" className="block text-xs font-medium text-slate-700 mb-1">
+              Payment Stage
+            </label>
+            <select
+              id="pay-stage"
+              value={stage}
+              onChange={(e) => setStage(e.target.value as PaymentStage)}
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+            >
+              <option value="DEPOSIT">Deposit</option>
+              <option value="BALANCE">Balance</option>
+              <option value="FULL">Full Amount</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="pay-amount" className="block text-xs font-medium text-slate-700 mb-1">
+              Amount (Ksh)
+            </label>
+            <input
+              id="pay-amount"
+              type="number"
+              min={1}
+              required
+              value={amount}
+              onChange={(e) => setAmount(Number(e.target.value))}
+              className="w-full px-3 py-2 text-xs font-mono tabular-nums border border-slate-300 rounded-lg"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <input
+            type="text"
+            value={referenceCode}
+            onChange={(e) => setReferenceCode(e.target.value)}
+            placeholder={activeMethodInfo.refPlaceholder}
+            className="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+          />
+          <button
+            type="submit"
+            disabled={busy || amount <= 0}
+            className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {busy ? 'Processing...' : `Pay ${formatKsh(amount)} via ${activeMethodInfo.label}`}
+          </button>
+        </div>
+      </form>
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {rows.length === 0 ? (

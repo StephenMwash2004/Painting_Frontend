@@ -63,4 +63,56 @@ export const usersApi = {
     );
     return unwrapList(res).map(normalizePainter);
   },
+
+  async registerPainter(dto: {
+    name: string;
+    email: string;
+    password: string;
+    phone: string;
+    specialization: string;
+    experienceYears: number;
+  }): Promise<User> {
+    const signupRes = await apiRequest<{
+      user?: { id?: string | number; name?: string; email?: string };
+    }>(API_ROUTES.auth.register, {
+      method: 'POST',
+      body: {
+        name: dto.name.trim(),
+        email: dto.email.trim(),
+        password: dto.password,
+        role: 'PAINTER',
+      },
+    });
+
+    const userId = signupRes?.user?.id;
+    if (userId !== undefined) {
+      try {
+        const painterRes = await apiRequest<RawPainterRecord>(API_ROUTES.users.painters, {
+          method: 'POST',
+          body: {
+            fullName: dto.name.trim(),
+            phone: dto.phone.trim(),
+            specialization: dto.specialization.trim() || 'Interior & Exterior',
+            experienceYears: Number(dto.experienceYears) || 1,
+            userId: Number.isNaN(Number(userId)) ? userId : Number(userId),
+          },
+        });
+        return normalizePainter(painterRes);
+      } catch {
+        // Return normalized user even if /painters profile creation differs on backend
+      }
+    }
+
+    return {
+      id: String(userId ?? dto.email),
+      name: dto.name.trim(),
+      email: dto.email.trim(),
+      phone: dto.phone.trim(),
+      role: 'PAINTER',
+      location: '',
+      specialty: dto.specialization.trim() || 'Interior & Exterior',
+      availabilityStatus: 'AVAILABLE',
+      createdAt: new Date().toISOString(),
+    };
+  },
 };

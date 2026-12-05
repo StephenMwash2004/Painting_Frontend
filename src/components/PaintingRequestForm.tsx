@@ -6,6 +6,7 @@ import { SafeImage } from './SafeImage';
 
 interface PaintingRequestFormProps {
   defaultLocation: string;
+  customerId?: string;
   onCreated: (job: PaintingJob) => void;
   onCancel: () => void;
 }
@@ -26,6 +27,7 @@ const COLOR_PRESETS = [
 
 export function PaintingRequestForm({
   defaultLocation,
+  customerId,
   onCreated,
   onCancel,
 }: PaintingRequestFormProps) {
@@ -36,6 +38,8 @@ export function PaintingRequestForm({
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [customColor, setCustomColor] = useState('');
   const [desiredStartDate, setDesiredStartDate] = useState('');
+  const [desiredEndDate, setDesiredEndDate] = useState('');
+  const [estimatedCost, setEstimatedCost] = useState(0);
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<Array<{ url: string; caption: string }>>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -90,6 +94,9 @@ export function PaintingRequestForm({
         roomsOrWalls: Number(roomsOrWalls),
         preferredColors: selectedColors,
         desiredStartDate,
+        desiredEndDate: desiredEndDate || undefined,
+        estimatedCost: Number(estimatedCost) || 0,
+        customerId,
         description: description.trim(),
         initialPhotos: photos,
       };
@@ -246,7 +253,7 @@ export function PaintingRequestForm({
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           <div>
             <label htmlFor="start-date" className="block text-xs font-semibold text-slate-700 mb-1.5">
               Desired Start Date
@@ -257,6 +264,32 @@ export function PaintingRequestForm({
               required
               value={desiredStartDate}
               onChange={(e) => setDesiredStartDate(e.target.value)}
+              className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700/20 focus:border-blue-700"
+            />
+          </div>
+          <div>
+            <label htmlFor="end-date" className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Target End Date
+            </label>
+            <input
+              id="end-date"
+              type="date"
+              min={desiredStartDate || undefined}
+              value={desiredEndDate}
+              onChange={(e) => setDesiredEndDate(e.target.value)}
+              className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700/20 focus:border-blue-700"
+            />
+          </div>
+          <div>
+            <label htmlFor="est-cost" className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Estimated Budget (Ksh)
+            </label>
+            <input
+              id="est-cost"
+              type="number"
+              min={0}
+              value={estimatedCost}
+              onChange={(e) => setEstimatedCost(Number(e.target.value))}
               className="w-full px-3 py-2.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700/20 focus:border-blue-700"
             />
           </div>

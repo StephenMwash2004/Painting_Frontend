@@ -41,7 +41,7 @@ export function PortalLoginPage({
   onAuthenticated,
 }: PortalLoginPageProps) {
   const cfg = PORTAL_CONFIG[portalRole];
-  const canRegister = portalRole === 'CUSTOMER';
+  const canRegister = portalRole === 'CUSTOMER' || portalRole === 'ADMIN';
   const [mode, setMode] = useState<'login' | 'register'>(canRegister ? initialMode : 'login');
 
   const [name, setName] = useState('');
@@ -59,7 +59,16 @@ export function PortalLoginPage({
     try {
       const res =
         mode === 'register' && canRegister
-          ? await authApi.register({ name, phone, email, location, password })
+          ? await authApi.register(
+              {
+                name,
+                email,
+                password,
+                role: portalRole,
+                ...(portalRole === 'CUSTOMER' ? { phone, location } : {}),
+              },
+              portalRole,
+            )
           : await authApi.login({ name, email, password, role: portalRole }, portalRole);
       onAuthenticated(res.user);
       navigate(cfg.portalPath, true);
@@ -110,7 +119,11 @@ export function PortalLoginPage({
             {cfg.portalPath}
           </div>
           <h1 className="mt-1 font-display text-2xl font-bold text-slate-900">
-            {cfg.title}
+            {mode === 'register' && portalRole === 'ADMIN'
+              ? 'Admin Account Registration'
+              : mode === 'register' && portalRole === 'CUSTOMER'
+                ? 'Client Account Registration'
+                : cfg.title}
           </h1>
           <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{cfg.subtitle}</p>
 
@@ -121,7 +134,7 @@ export function PortalLoginPage({
                 onClick={() => {
                   setMode('login');
                   setError(null);
-                  navigate('/client/login', true);
+                  navigate(`${cfg.portalPath}/login`, true);
                 }}
                 className={`py-2 px-3 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   mode === 'login'
@@ -129,14 +142,14 @@ export function PortalLoginPage({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Client Sign In
+                {portalRole === 'ADMIN' ? 'Admin Sign In' : 'Client Sign In'}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setMode('register');
                   setError(null);
-                  navigate('/client/register', true);
+                  navigate(`${cfg.portalPath}/register`, true);
                 }}
                 className={`py-2 px-3 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   mode === 'register'
@@ -144,7 +157,7 @@ export function PortalLoginPage({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Create Account
+                {portalRole === 'ADMIN' ? 'Register Admin' : 'Create Account'}
               </button>
             </div>
           )}
@@ -177,7 +190,7 @@ export function PortalLoginPage({
               </div>
             </div>
 
-            {mode === 'register' && canRegister && (
+            {mode === 'register' && portalRole === 'CUSTOMER' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="p-phone" className="block text-xs font-medium text-slate-700 mb-1">
@@ -260,10 +273,14 @@ export function PortalLoginPage({
             >
               <span>
                 {loading
-                  ? 'Signing in...'
-                  : mode === 'register' && canRegister
-                    ? 'Create Client Account'
-                    : 'Sign In'}
+                  ? mode === 'register' && canRegister
+                    ? 'Creating account...'
+                    : 'Signing in...'
+                  : mode === 'register' && portalRole === 'ADMIN'
+                    ? 'Create Admin Account'
+                    : mode === 'register' && portalRole === 'CUSTOMER'
+                      ? 'Create Client Account'
+                      : 'Sign In'}
               </span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
